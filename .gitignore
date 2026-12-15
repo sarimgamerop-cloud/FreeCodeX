@@ -1,0 +1,15 @@
+# Rust build output
+source/target/
+source/dist/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local app data / logs
+*.log
+fcc-filler-status.json
+
+# OS files
+Thumbs.db
+.DS_Store

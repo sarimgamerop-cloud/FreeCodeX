@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fcc-filler dashboard</title>
+<meta name="claude:search" content="Black and white progress dashboard for an automation that completes freeCodeCamp multiple-choice quizzes, workshops and labs. Shows overall progress, the current step, AI agent activity, dashboard checkpoints with self-repair, per-block progress and a live event log. Runs on demo data when no live status is available.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='black'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#fff;--fg:#000;--dim:#6b6b6b;--line:#000;--soft:#f0f0f0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#fff;--dim:#9a9a9a;--line:#fff;--soft:#161616}}
+:root[data-theme="dark"]{--bg:#000;--fg:#fff;--dim:#9a9a9a;--line:#fff;--soft:#161616}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+main{max-width:1040px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid var(--line);padding-bottom:12px;flex-wrap:wrap}
+h1{font-size:16px;margin:0;letter-spacing:.04em;text-transform:uppercase}
+h2{font-size:12px;margin:0 0 10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+button{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);padding:3px 10px;cursor:pointer}
+.tag{border:1px solid var(--line);padding:1px 8px;font-size:12px}
+.tag.on{background:var(--fg);color:var(--bg)}
+section{border:1px solid var(--line);padding:14px;margin-top:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:16px}
+.grid section{margin-top:0}
+.big{font-size:40px;line-height:1.1;font-weight:700}
+.dim{color:var(--dim)}
+.bar{height:10px;border:1px solid var(--line);margin-top:8px}
+.bar i{display:block;height:100%;background:var(--fg);width:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 90px 58px;gap:10px;align-items:center;padding:4px 0;border-top:1px solid var(--soft)}
+.row .bar{margin:0}
+.scroll{max-height:300px;overflow:auto}
+.ev{padding:2px 0;border-top:1px solid var(--soft);word-break:break-word}
+.ev b{display:inline-block;width:62px;font-weight:400;color:var(--dim)}
+.ev.err,.ev.fix{font-weight:700}
+.banner{margin-top:12px;border:1px dashed var(--line);padding:6px 10px;font-size:12px}
+.pulse{animation:p 1s steps(2) infinite}
+@keyframes p{50%{opacity:.2}}
+@media (max-width:560px){.big{font-size:32px}.row{grid-template-columns:minmax(0,1fr) 60px 48px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>fcc-filler / dashboard</h1>
+  <div><span class="tag" id="state">idle</span> <span class="tag" id="elapsed">00:00:00</span> <button id="theme">black / white</button></div>
+</header>
+<div class="banner" id="demo" hidden>Demo data. Run <code>fcc-filler start</code> and open the local dashboard to see your real run.</div>
+
+<section>
+  <h2>Overall</h2>
+  <div class="big"><span id="passed">0</span> <span class="dim">/ <span id="total">0</span> steps</span></div>
+  <div class="bar"><i id="overall"></i></div>
+  <div class="dim" id="site" style="margin-top:8px"></div>
+</section>
+
+<div class="grid">
+  <section><h2>MCQs</h2><div class="big" id="k-mcq">0/0</div><div class="bar"><i id="b-mcq"></i></div></section>
+  <section><h2>Workshops</h2><div class="big" id="k-workshop">0/0</div><div class="bar"><i id="b-workshop"></i></div></section>
+  <section><h2>Labs</h2><div class="big" id="k-lab">0/0</div><div class="bar"><i id="b-lab"></i></div></section>
+</div>
+
+<div class="grid">
+  <section><h2>Now</h2><div id="now" class="dim">nothing running</div></section>
+  <section><h2>AI agent</h2><div id="ai" class="dim">off</div></section>
+  <section><h2>Results</h2><div id="counts" class="dim">–</div></section>
+</div>
+
+<section><h2>Dashboard checks and self-repair</h2><div class="scroll" id="checks"><span class="dim">no checkpoint yet</span></div></section>
+<section><h2>Blocks</h2><div class="scroll" id="blocks"></div></section>
+<section><h2>Event log</h2><div class="scroll" id="events"></div></section>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var root=document.documentElement,demo=false,sim=null;
+  try{var t=localStorage.getItem('fcc-theme');if(t)root.setAttribute('data-theme',t)}catch(e){}
+  $('theme').onclick=function(){
+    var dark=getComputedStyle(root).getPropertyValue('--bg').trim()==='#000';
+    var n=dark?'light':'dark';root.setAttribute('data-theme',n);
+    try{localStorage.setItem('fcc-theme',n)}catch(e){}
+  };
+  function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+  function pct(a,b){return b?Math.min(100,Math.round(a*100/b)):0}
+  function clock(s){s=Math.max(0,Math.floor(s));return[s/3600|0,(s%3600)/60|0,s%60].map(function(n){return String(n).padStart(2,'0')}).join(':')}
+  function time(t){var d=new Date(t*1000);return d.toTimeString().slice(0,8)}
+
+  function render(s){
+    $('state').textContent=s.state||'idle';
+    $('state').className='tag'+(s.state==='running'?' on pulse':'');
+    $('elapsed').textContent=clock((s.state==='running'?Date.now()/1000:s.updated)-s.started);
+    $('passed').textContent=s.passed;$('total').textContent=s.total;
+    $('overall').style.width=pct(s.passed,s.total)+'%';
+    var site=s.site||{};
+    $('site').textContent=site.total?('site says '+site.passed+' of '+site.total+' steps complete | certification: '+(site.cert||'button not shown')):'site check: waiting for first checkpoint';
+    ['mcq','workshop','lab'].forEach(function(k){
+      var d=(s.done||{})[k]||0,t=(s.totals||{})[k]||0;
+      $('k-'+k).textContent=d+'/'+t;$('b-'+k).style.width=pct(d,t)+'%';
+    });
+    var c=s.current||{};
+    $('now').innerHTML=c.slug?('<b>'+esc(c.slug)+'</b><br>'+esc(c.kind)+' | '+esc(c.block)+' | step '+esc(c.index)):'nothing running';
+    var a=s.ai||{};
+    $('ai').innerHTML='backend: <b>'+esc(a.backend||'off')+'</b><br>calls: '+(a.calls||0)+'<br>'+(a.waiting?'<span class="pulse">waiting for code</span>':'idle');
+    var cn=s.counts||{};
+    $('counts').innerHTML=Object.keys(cn).length?Object.keys(cn).sort().map(function(k){return esc(k)+' '+cn[k]}).join('<br>'):'–';
+    var ev=s.events||[];
+    var checks=ev.filter(function(e){return e.level==='check'||e.level==='fix'}).slice(-30).reverse();
+    if(checks.length)$('checks').innerHTML=checks.map(function(e){return'<div class="ev '+e.level+'"><b>'+time(e.t)+'</b>'+esc(e.text)+'</div>'}).join('');
+    $('blocks').innerHTML=(s.blocks||[]).map(function(b){
+      return'<div class="row"><span>'+esc(b.name)+' <span class="dim">'+esc(b.kind)+'</span></span><span class="bar"><i style="width:'+pct(b.done,b.total)+'%"></i></span><span>'+b.done+'/'+b.total+'</span></div>'
+    }).join('');
+    $('events').innerHTML=ev.slice(-60).reverse().map(function(e){return'<div class="ev '+e.level+'"><b>'+time(e.t)+'</b>'+esc(e.text)+'</div>'}).join('');
+  }
+
+  // ---- demo mode: same shape as the live status file -------------------
+  function makeSim(){
+    var spec=[['quiz-intro','mcq',8],['workshop-counter','workshop',14],['lab-color-picker','lab',1],['quiz-hooks','mcq',10],['workshop-todo-list','workshop',18],['lab-tic-tac-toe','lab',1],['workshop-footer','workshop',9],['lab-reusable-footer','lab',1]];
+    var steps=[],blocks=[];
+    spec.forEach(function(b){blocks.push({name:b[0],kind:b[1],total:b[2],done:0});for(var i=1;i<=b[2];i++)steps.push({block:b[0],kind:b[1],slug:b[1]==='lab'?'build-it':'step-'+i,last:i===b[2]})});
+    var s={superblock:'demo',state:'running',started:Date.now()/1000,updated:Date.now()/1000,total:steps.length,passed:0,totals:{},done:{},counts:{},current:{},site:{},ai:{backend:'api',calls:0,waiting:0},blocks:blocks,recent:[],checkpoints:[],events:[]};
+    steps.forEach(function(x){s.totals[x.kind]=(s.totals[x.kind]||0)+1});
+    var i=0,phase=0,fixed=false;
+    function ev(level,text){s.events.push({t:Date.now()/1000,level:level,text:text})}
+    function count(k){s.counts[k]=(s.counts[k]||0)+1}
+    ev('info','=== run 0 -> '+steps.length+' mode all ===');
+    return function(){
+      s.updated=Date.now()/1000;
+      if(i>=steps.length){if(s.state==='running'){s.state='done';s.current={};ev('check','CHECKPOINT course | '+s.passed+' of '+s.total+' steps complete | certification: Claim Your Certification')}return s}
+      var x=steps[i];s.current={index:i,slug:x.slug,block:x.block,kind:x.kind};
+      var needsAI=x.kind==='lab'||(x.kind==='workshop'&&x.last);
+      if(needsAI&&phase===0){s.ai.waiting=1;s.ai.calls++;ev('ai','AI-ASK '+x.block+'__'+x.slug+' step log: '+blocks.filter(function(b){return b.name===x.block})[0].done+' step(s)');phase=1;return s}
+      if(needsAI&&phase===1){s.ai.waiting=0;ev('ai','AI-GOT '+x.block+'__'+x.slug+' index.jsx');phase=2;if(x.block==='lab-tic-tac-toe'&&!fixed){fixed=true;ev('err','FAIL '+x.slug+' ai ["2 tests failed"]');count('FAIL');ev('ai','AI-ASK '+x.block+' retry with test errors');s.ai.calls++;phase=3;return s}return s}
+      s.passed++;s.done[x.kind]=(s.done[x.kind]||0)+1;
+      blocks.filter(function(b){return b.name===x.block})[0].done++;
+      count('PASS');ev('ok',i+' PASS '+x.slug+' '+x.kind+(needsAI?' ai':''));
+      phase=0;i++;
+      if(x.last||i>=steps.length){
+        ev('check','CHECKPOINT '+x.block+' | '+s.passed+' of '+s.total+' steps complete | passed '+s.passed+' ids, open '+(s.total-s.passed)+', no-id 0 | certification: button not shown');
+        s.site={passed:s.passed,total:s.total,cert:'button not shown'};
+        if(x.block==='workshop-todo-list'){ev('fix','  REPAIR 1 open step(s)');ev('fix','  REPAIR '+(i-3)+' step-12');ev('fix','  REPAIRED 1 step(s)')}
+      }
+      return s;
+    };
+  }
+
+  function tick(){
+    if(demo){render(sim());return}
+    fetch('status.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+      if(!j||!j.total)throw 0;render(j)
+    }).catch(function(){demo=true;$('demo').hidden=false;sim=makeSim();render(sim())});
+  }
+  tick();setInterval(tick,900);
+})();
+</script>
+</body>
+</html>
