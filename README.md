@@ -57,25 +57,7 @@ The release package includes the Windows executable and the source code.
 
 ## How it works
 
-The Rust desktop app handles the interface, setup checks, browser launch, and process control. It starts the Python backend, which handles course steps, browser automation, progress, and challenge processing.
-
-For supported coding tasks, the backend can use the Anthropic API or exchange tasks and solutions with an external AI agent through MCP.
-
-```text
-Rust desktop app
-      │
-      ├── Starts and monitors
-      ▼
-Python automation backend
-      │
-      ├── Controls
-      ▼
-Chromium browser
-      │
-      └── freeCodeCamp
-
-Optional: MCP ↔ external AI agent
-```
+![freeCodeX workflow diagram](assets/freecodex-workflow.png)
 
 ## Project structure
 
